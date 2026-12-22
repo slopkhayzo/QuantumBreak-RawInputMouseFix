@@ -26,14 +26,17 @@ Quantum Break on Steam, DirectX 11 version (the QuantumBreak.exe in the dx11
 folder, October 2016 build). Reference QuantumBreak.exe SHA-256:
 2E3BAF80750F8462469FEE270B6054496BDA73DE541BB19E72AD1EA26DE4715B
 
-The hash identifies the tested build; it is not checked. When the game
-starts, the plugin finds each place it hooks by its byte pattern and checks it
-once. If a pattern does not match, that part is skipped (the log says which)
-and the game runs unmodified. The Microsoft Store / Xbox app (DirectX 12)
-version is not supported.
+Recoil smoothing also checks the executable and renderer file hashes.
+At startup the mouse fix checks each hook location by its byte pattern.
+If a pattern does not match, the plugin logs it and skips that hook.
+The Microsoft Store / Xbox app (DirectX 12) version is not supported.
 
 Choose an installation
 ----------------------
+Before upgrading, move standalone QBCamera.asi and any backup copies of
+QBMouseFix.asi outside the game directory. A renamed .asi can still load.
+Keep your current QBMouseFix.ini to preserve your settings.
+
 Plugin-only archive:
   Requires an x64 ASI loader that the game already loads. Copy
   QBMouseFix.asi and QBMouseFix.ini into the game's dx11 folder, next to
@@ -57,6 +60,7 @@ Usage
 -----
 Everything is enabled by default; no key press is needed. Hotkeys, only
 while the game window is focused, for comparisons:
+  F7   toggle recoil smoothing for this session
   F8   turn the mouse fix off and on (off = the game's original mouse input)
   F9   switch the frame queue between the fix's value (1) and the game's (3)
   F10  re-read the [Sensitivity] section of QBMouseFix.ini while playing
@@ -81,6 +85,16 @@ Notes
 - Mice that report absolute positions (pen tablets, some remote-desktop
   setups) are ignored, as in the unmodified game.
 
+Recoil smoothing
+----------------
+Use raw input, right mouse to aim and left mouse to fire. The plugin smooths
+the camera return after a heavy pistol or shotgun blast. The kick and
+simulated aim are unchanged. F7 toggles smoothing silently.
+Allow a few seconds after loading. Discovery may briefly hitch. Check
+QBCamera.log for ACTIVE if logging is enabled. Exit if restored=0 appears.
+Set Enabled=0 under [Recoil] and restart to disable recoil smoothing.
+Based on QBCamera by mdeford09, https://github.com/mdeford09/QBCamera.
+
 Diagnostics
 -----------
 The plugin writes QBMouseFix.log beside the ASI: which hooks were installed
@@ -91,7 +105,7 @@ once per second, for bug reports.
 Uninstallation
 --------------
 Close the game and remove QBMouseFix.asi and QBMouseFix.ini. The
-QBMouseFix.log diagnostic file may also be removed.
+QBMouseFix.log and QBCamera.log diagnostic files may also be removed.
 
 Do not remove winmm.dll if it existed before this fix or if another plugin
 depends on it. Remove the bundled loader only when you installed that exact
@@ -99,7 +113,7 @@ file for this fix and no other ASI plugin needs it.
 
 Third-party components
 ----------------------
-QBMouseFix.asi includes MinHook (BSD 2-Clause License). The explicitly named
+QBMouseFix.asi includes QBCamera (MIT) and MinHook (BSD 2-Clause). The named
 convenience archive also includes Ultimate ASI Loader v9.7.4 by ThirteenAG
 under the MIT License. See THIRD-PARTY-NOTICES.txt.
 

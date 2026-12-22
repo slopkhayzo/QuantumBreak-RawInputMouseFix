@@ -57,6 +57,9 @@ void LoadConfig(const std::wstring& ini)
     c.carryWheel = ReadInt(ini, L"MouseFix", L"CarryWheel", c.carryWheel) != 0;
     c.maxCarryMs = ReadInt(ini, L"MouseFix", L"MaxCarryMs", c.maxCarryMs);
     c.toggleKey = ReadInt(ini, L"MouseFix", L"ToggleKey", c.toggleKey);
+    c.recoilEnabled = ReadInt(ini, L"Recoil", L"Enabled", c.recoilEnabled) != 0;
+    c.recoilToggleKey = ReadInt(ini, L"Recoil", L"ToggleKey", c.recoilToggleKey);
+    c.recoilCaptureKey = ReadInt(ini, L"Recoil", L"CaptureKey", c.recoilCaptureKey);
     c.rawInput = ReadInt(ini, L"RawInput", L"Enabled", c.rawInput) != 0;
     c.maxFrameLatency = ReadInt(ini, L"Latency", L"MaxFrameLatency", c.maxFrameLatency);
     c.latencyToggleKey = ReadInt(ini, L"Latency", L"ToggleKey", c.latencyToggleKey);
