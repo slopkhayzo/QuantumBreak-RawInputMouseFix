@@ -75,9 +75,9 @@ void LatencyInstall()
         Log("Latency: d3d_x64_f.dll not loaded; frame latency unchanged");
         return;
     }
-    g_origCreateDevice = static_cast<CreateDeviceFn>(
+    g_origCreateDevice = reinterpret_cast<CreateDeviceFn>(
         HookIat(renderer, "d3d11.dll", "D3D11CreateDevice", reinterpret_cast<void*>(&HookCreateDevice)));
-    g_origCreateDeviceAndSwapChain = static_cast<CreateDeviceAndSwapChainFn>(HookIat(
+    g_origCreateDeviceAndSwapChain = reinterpret_cast<CreateDeviceAndSwapChainFn>(HookIat(
         renderer, "d3d11.dll", "D3D11CreateDeviceAndSwapChain", reinterpret_cast<void*>(&HookCreateDeviceAndSwapChain)));
     if (!g_origCreateDevice && !g_origCreateDeviceAndSwapChain)
         Log("Latency: D3D11 device creation imports not found; frame latency unchanged");

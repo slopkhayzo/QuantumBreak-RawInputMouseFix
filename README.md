@@ -37,7 +37,8 @@ Current release: **v1.0.0**
 | Steam, DirectX 11 (`dx11` folder, October 2016) | `2E3BAF80750F8462469FEE270B6054496BDA73DE541BB19E72AD1EA26DE4715B` | Tested |
 | Microsoft Store / Xbox app, DirectX 12 | | Not supported |
 
-The hash identifies the tested build; it is not checked. The executable is
+The mouse fix uses signatures. Recoil smoothing also checks file hashes for
+`QuantumBreak.exe`, `renderer_x64_f.dll` and `rl_x64_f.dll`. The executable is
 wrapped in SteamStub DRM, so its code is still encrypted when ASI plugins load.
 The plugin therefore only redirects two imports at load time
 (`RegisterRawInputDevices`, `EnumDisplaySettingsA`); the first call through
@@ -45,7 +46,34 @@ either one comes from decrypted game code, and that's when it installs its code
 hooks. Each hook site is found by its byte pattern and checked once. A site
 that doesn't match is skipped and logged, and the game runs unmodified.
 
+## Recoil smoothing
+
+Adapted from [QBCamera](https://github.com/mdeford09/QBCamera) by mdeford09
+with ChatGPT assistance. The integrated version reads mouse counters directly
+from QBMouseFix. Existing INI files work without a `[Recoil]` section.
+
+With raw input active, hold the right mouse button to aim and click the left
+button to fire.
+After a heavy pistol or shotgun blast, the camera normally returns in steps
+at about 30 Hz. The plugin smooths this movement on a temporary copy of the
+rendered view. The initial kick, simulated aim and firing timing are unchanged.
+The displayed view can briefly differ from simulated aim. Controllers and
+remapped aim or fire buttons are unsupported. Allow a few seconds for the
+plugin to find the camera after a level change. This may cause a brief hitch.
+
+Set `Enabled=0` under `[Recoil]` and restart to disable the feature entirely.
+With logging enabled, check `QBCamera.log` for `ACTIVE` after entering gameplay.
+F7 toggles smoothing silently. Optional diagnostic captures use audible
+cues and are disabled by default. See the sample INI.
+Recoil hotkeys yield to existing mouse, latency and reload bindings.
+F10 continues to reload sensitivity settings only.
+
 ## Install
+
+If upgrading, close the game and move standalone `QBCamera.asi` and any
+backup copies of `QBMouseFix.asi` out of the game directory first. Renaming
+a backup while keeping the `.asi` extension can load both copies. Keep your
+existing `QBMouseFix.ini` to preserve custom settings.
 
 Download a release archive:
 
@@ -60,6 +88,7 @@ described in `QBMouseFix.ini`.
 
 | Key | Effect (only while the game is focused) |
 | --- | --- |
+| F7 | Toggle recoil smoothing for this session |
 | F8 | Mouse fix off/on (off = the game's original mouse input) |
 | F9 | Frame latency: the fix's value (1) / the game's (3) |
 | F10 | Re-read `[Sensitivity]` from the ini |
@@ -72,7 +101,16 @@ described in `QBMouseFix.ini`.
 | Input latch hook | `src/mousefix.cpp` | Right before the game's keyboard/mouse device latches its per-pass mouse delta, the plugin delivers everything the reader received through the device's own raw-input handler. Deltas latched on passes without a world update are carried into the next latch, because the game reads look input from a per-frame peak-hold table that would otherwise keep only one of several feeds. |
 | Mouse aim hook | `src/mousefix.cpp` | Scales the yaw/pitch speed of the game's mouse-aim function by the `[Sensitivity]` multipliers, blended by the camera zoom it already reads. |
 | Frame latency | `src/latency.cpp` | Import hooks on the renderer's `D3D11CreateDevice(AndSwapChain)` call `IDXGIDevice1::SetMaximumFrameLatency`. |
+| Recoil smoothing | `src/recoil/` | Matches the camera and weapon timers, then interpolates the visible recovery between simulation updates. |
 | Bootstrap | `src/main.cpp` | The SteamStub-safe deferred install described above. |
+
+## Offline recoil tests
+
+Run `ASAN_OPTIONS=detect_leaks=0 python3 -B tests/recoil/test.py` from the
+repository root on Linux with GCC and Python 3.10+. These tests simulate the
+Windows APIs and mouse input state. They do not exercise live Windows hooks.
+For an in-game check compare F7 on/off with both weapons, test a level change,
+and verify F8, F9 and F10 retain their original functions.
 
 ## Build
 
@@ -99,7 +137,7 @@ Without `-LoaderPath` only the plugin-only archive is made.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party components: MinHook (BSD 2-Clause) and,
+MIT, see [LICENSE](LICENSE). Includes QBCamera (MIT), MinHook (BSD 2-Clause) and,
 in the convenience archive, Ultimate ASI Loader (MIT); see
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 

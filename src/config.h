@@ -8,6 +8,11 @@ struct Config {
     int maxCarryMs = 100;       // older pending deltas are dropped (pause menus, loading) to avoid camera jumps
     int toggleKey = 0x77;       // VK code to toggle the whole fix at runtime (default F8); 0 disables
 
+    // [Recoil]
+    bool recoilEnabled = true;
+    int recoilToggleKey = 0x76; // F7
+    int recoilCaptureKey = 0;   // diagnostics are opt-in
+
     // [RawInput]
     bool rawInput = true;       // dedicated raw mouse reader thread feeding the game at every input latch
 

@@ -19,6 +19,7 @@
 #include "log.h"
 #include "pattern.h"
 #include "rawinput.h"
+#include "recoil/bridge.h"
 
 #include <MinHook.h>
 #include <windows.h>
@@ -232,7 +233,11 @@ float __fastcall HookReadAnalog(int action, bool flag)
     if (action == kActionLookX || action == kActionLookY) {
         const int mode = g_readMode ? *g_readMode : 0;
         g_stats.lookReadsByMode[(mode >= 0 && mode <= 4) ? mode : 0].fetch_add(1, std::memory_order_relaxed);
+#ifdef _MSC_VER
         const uintptr_t rva = reinterpret_cast<uintptr_t>(_ReturnAddress()) - g_exeBase;
+#else
+        const uintptr_t rva = reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - g_exeBase;
+#endif
         if (CallerSlot* slot = CallerFor(rva)) {
             slot->calls.fetch_add(1, std::memory_order_relaxed);
             if (value != 0.0f) slot->nonZero.fetch_add(1, std::memory_order_relaxed);
@@ -464,3 +469,13 @@ bool InstallMouseFix()
 }
 
 bool MouseFixInstalled() { return g_installed.load(); }
+
+extern "C" void ReadRecoilInput(RecoilInput* input)
+{
+    input->enabled = g_fixEnabled.load(std::memory_order_relaxed);
+    input->rawActive = RawInputActive();
+    input->worldUpdates = g_stats.worldUpdates.load(std::memory_order_relaxed);
+    input->latches = g_stats.latches.load(std::memory_order_relaxed);
+    input->rawX = g_stats.rawX.load(std::memory_order_relaxed);
+    input->rawY = g_stats.rawY.load(std::memory_order_relaxed);
+}
