@@ -2,9 +2,9 @@
 /* Per-shot model. A new shot never reuses a previous firing direction. */
 typedef struct {
     int opt,haveBase,pan,panCount,active,gun,step,samples,repeats,ready;
-    int viewSteps,modified,steps,recentMouse,consumed;
+    int viewSteps,modified,steps,recentMouse,consumed,settling;
     Tick freq,start,tapTime;
-    double baseX,baseZ,px,py,zoom,previousAim;
+    double baseX,baseZ,px,py,zoom,previousAim,orbitScale;
 } Trial;
 static double degPitch(const Affine*p){
     return atan2(p->a[2][1],hypot(p->a[2][0],p->a[2][2]))*57.29577951308232;
@@ -112,6 +112,12 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
     e->pan=s->pan; /* informational after the 0.7.1 pan confirmation */
     if(dx || dy)s->recentMouse=3;
     else if(s->recentMouse)s->recentMouse--;
+    /* While the aim view eases in, the camera turns and slides by itself.
+       Treat it like recent mouse input and allow for the frame time. */
+    if(fabs(e->view.py/prev->view.py-1.)>.0005)s->settling=3;
+    else if(s->settling)s->settling--;
+    const int moving=s->recentMouse || s->settling;
+    const double moveLimit=s->settling?.28+40.*(double)(e->t-prev->t)/s->freq:moving?.28:.135;
     /* Counts depend on DPI. Use measured angular travel as the main
        guard and keep a coarse limit for counter discontinuities. */
     if(dx>1024 || dy>1024)return abortShot(s,e,9);
@@ -123,9 +129,13 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
     const double fx=c->forward.x/h,fz=c->forward.z/h;
     double yawStep=atan2(fx*last->forward.z-fz*last->forward.x,
                          fx*last->forward.x+fz*last->forward.z);
-    if(fabs(yawStep)>(s->recentMouse?8.:2.6)*RAD)return abortShot(s,e,9);
-    if(s->active && (fabs(s->px-e->view.px)>.0001 || fabs(s->py-e->view.py)>.0001 ||
-       fabs(s->zoom-e->view.zoom)>.0001))return abortShot(s,e,6);
+    if(fabs(yawStep)>(moving?8.:2.6)*RAD)return abortShot(s,e,9);
+    /* Aiming down sights eases the field of view in over about a second,
+       and a shot may come before it settles. Each view is rebuilt from its
+       own projection, so only a sudden change (a camera cut) ends a recovery. */
+    if(s->active && (fabs(e->view.px/s->px-1.)>.25 || fabs(e->view.py/s->py-1.)>.25))
+        return abortShot(s,e,6);
+    if(s->active){s->px=e->view.px;s->py=e->view.py;s->zoom=e->view.zoom;}
     /* A short press may have ended by the time both clocks reset.
        Remember only the last down sample of an unused press seen while
        aiming continuously. Never hold up a frame or queue any input. */
@@ -169,16 +179,25 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
             if(fabs(estimated)>60.25*RAD || (!refire && fabs(rest)>60.25*RAD))
                 return abortShot(s,e,13);
             if((!s->active && s->ready<4) ||
-               fabs(estimated-base)>(dy?1.25:s->recentMouse?.65:.12)*RAD ||
+               fabs(estimated-base)>(dy?1.25:moving?.65:.12)*RAD ||
                kick<2.*RAD || kick>(dy?10.0:9.4)*RAD ||
                fabs((degPitch(p)-degPitch(&prev->view.pose))*RAD-kick)>.65*RAD)
                 return abortShot(s,e,5);
             /* A compatible vertical displacement is independent evidence of
                an actual recoil event. Retain a margin for movement and aim. */
             double displacement[3];translation(length==SHOTGUN_STEPS,rest,pitch,displacement);
-            e->heightError=(c->position.y-last->position.y)-displacement[1];
-            if(dist3(c->position,last->position)>.42 || fabs(e->heightError)>.067)
+            /* Until the aim camera has moved in, the kick turns it on a longer
+               radius. Accept the same direction at 0.6 to 1.8 times the modelled
+               height and scale this shot's translation by the measured ratio. */
+            double rise=c->position.y-last->position.y,scale=1.;
+            e->heightError=rise-displacement[1];
+            if(fabs(e->heightError)>.067){
+                scale=fabs(displacement[1])>.05?rise/displacement[1]:0.;
+                if(!(scale>.6 && scale<1.8))return abortShot(s,e,12);
+            }
+            if(dist3(c->position,last->position)>.42*fmax(1.,scale))
                 return abortShot(s,e,12);
+            s->orbitScale=scale;
             s->tapTime=0;s->consumed=1;
             s->gun=candidate;s->steps=length;s->px=e->view.px;s->py=e->view.py;s->zoom=e->view.zoom;
             s->start=e->t;s->step=-1;s->active=1;s->previousAim=estimated;
@@ -202,8 +221,8 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
        frame's mouse movement. Never blend a previous camera direction. */
     double aim=unkick(pitch,gain,(length-k)/30.);
     if(fabs(aim)>60.25*RAD)return abortShot(s,e,13);
-    if(fabs(aim-s->previousAim)>(dy?2.5:s->recentMouse?1.15:.12)*RAD ||
-       (s->step>=0 && dist3(c->position,last->position)>(s->recentMouse?.28:.135)))
+    if(fabs(aim-s->previousAim)>(dy?2.5:moving?1.15:.12)*RAD ||
+       (s->step>=0 && dist3(c->position,last->position)>moveLimit))
         return abortShot(s,e,9);
     s->previousAim=aim;
     if(k!=s->step){
@@ -232,9 +251,10 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
     double target=atan2(sin(aim)+gain*(length-u)/30.,cos(aim));
     double offset=(target-pitch)/RAD,delta[3];
     translation(shotgun,pitch,target,delta);
+    for(int i=0;i<3;i++)delta[i]*=s->orbitScale;
     if(fabs(offset)>(shotgun?.98:.86) ||
        !adjust(local,offset,fx,fz,delta) ||
-       gap(local->viewToWorld.a[3],p->a[3])>(shotgun?.033:.03) ||
+       gap(local->viewToWorld.a[3],p->a[3])>(shotgun?.033:.03)*fmax(1.,s->orbitScale) ||
        gap(local->viewToWorld.a[2],p->a[2])>(shotgun?.018:.016))return abortShot(s,e,8);
     e->sentPitch=degPitch(&local->viewToWorld);
     e->sentY=local->viewToWorld.a[3][1];
