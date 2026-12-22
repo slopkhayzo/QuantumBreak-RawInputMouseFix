@@ -12,7 +12,7 @@ An ASI plugin for the PC version of Quantum Break that fixes the stepped,
 low-rate feel of turning the camera with the mouse, lowers input latency, and
 adds precise mouse sensitivity settings.
 
-Current release: **v1.0.0**
+Current release: **v1.1.0**
 
 ## What it fixes
 
@@ -29,6 +29,11 @@ Current release: **v1.0.0**
 - **Sensitivity.** The in-game setting only has 10% steps. The plugin adds float
   multipliers: global, horizontal and vertical, and separate values while
   aiming that fade in and out with the game's aim zoom.
+- **Stepped recoil recovery** (since v1.1.0, by
+  [mdeford09](https://github.com/mdeford09)). After a heavy pistol or shotgun
+  shot the camera returns in ~30 Hz steps, which shows at high frame rates.
+  The plugin smooths the visible return between the game's updates. See
+  [Recoil smoothing](#recoil-smoothing).
 
 ## Compatibility
 
