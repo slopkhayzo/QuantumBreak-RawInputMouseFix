@@ -7,6 +7,8 @@
 > no major issues (on my machine ofc, if you have issues feel free to open an Issue)
 > this patch currently probably only works for the latest Steam version of the game.
 > If you're interested and want more (human generated) info, I have a blog post [here](https://slop-blog.enkhayzomachines.net/posts/quantum-break-raw-input-mouse-fix) :)
+> 
+> Special thanks to [mdeford09's fork](https://github.com/mdeford09/QuantumBreak-RawInputMouseFix) and his opened PR for fixing the recoil stutter issue :)
 
 An ASI plugin for the PC version of Quantum Break that fixes the stepped,
 low-rate feel of turning the camera with the mouse, lowers input latency, and
