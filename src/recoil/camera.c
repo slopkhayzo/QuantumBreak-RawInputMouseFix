@@ -93,7 +93,8 @@ static void onWorld(void*renderer,const void*view,void*a,void*b,const void*last)
             e->left=e->right=-1;
             if(focused()){e->left=key(VK_LBUTTON);e->right=key(VK_RBUTTON);}
             int fullRead=0;
-            if(!playMode || e->right==1){
+            /* Aimed clicks may reach the game after the player lowers the sights. */
+            if(!playMode || canTrack(&trial,e)){
                 fullRead=localRead((U)view,&copy,VIEW_BYTES);
                 if(fullRead)inspectView(&copy,&e->view);
                 references(e,&refs,localRead);

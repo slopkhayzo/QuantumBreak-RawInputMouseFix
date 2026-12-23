@@ -56,11 +56,15 @@ that doesn't match is skipped and logged, and the game runs unmodified.
 ## Recoil smoothing
 
 Adapted from [QBCamera](https://github.com/mdeford09/QBCamera) by mdeford09
-with ChatGPT assistance. The integrated version reads mouse counters directly
+with AI assistance. The integrated version reads mouse counters directly
 from QBMouseFix. Existing INI files work without a `[Recoil]` section.
 
 With raw input active, hold the right mouse button to aim and click the left
-button to fire.
+button to fire. If you lower the sights immediately, the plugin can still
+match a recent aimed click to a delayed kick for up to 50 ms after the last
+aimed sample. A confirmed recovery can finish with aim released while the
+camera and weapon timers stay valid.
+
 After a heavy pistol or shotgun blast, the camera normally returns in steps
 at about 30 Hz. The plugin smooths this movement on a temporary copy of the
 rendered view. The initial kick, simulated aim and firing timing are unchanged.
