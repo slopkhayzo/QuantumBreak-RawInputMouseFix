@@ -151,23 +151,26 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
         return abortShot(s,e,6);
     if(s->active){s->px=e->view.px;s->py=e->view.py;s->zoom=e->view.zoom;}
     /* Only a fresh fire edge observed while aiming can arm a late kick.
-       Limit it to 150 ms from the press and 50 ms from the last aimed
-       sample. An unaimed click cancels the pending shot. */
+       Firing before the sights are up delays the kick: 234 and 269 ms
+       after the press and up to 83 ms after release were recorded. Limit
+       it to 400 ms from the press and 150 ms from the last aimed sample.
+       An unaimed click cancels the pending shot. */
     if(!e->right){
         if(e->left && !prev->left && !s->active)return abortShot(s,e,11);
-        if(!s->active && prev->right && s->pendingUntil>prev->t+s->freq/20)
-            s->pendingUntil=prev->t+s->freq/20;
+        if(!s->active && prev->right && s->pendingUntil>prev->t+s->freq*3/20)
+            s->pendingUntil=prev->t+s->freq*3/20;
     }else{
         if(!prev->right){s->tapTime=s->pendingUntil=0;s->consumed=1;}
         if(e->left && !prev->left){
             s->consumed=0;
-            if(!s->active)s->pendingUntil=e->t+s->freq*3/20;
+            if(!s->active)s->pendingUntil=e->t+s->freq*2/5;
         }
         if(e->left && !s->consumed)s->tapTime=e->t;
     }
-    /* A first shot after reload can be delayed beyond 100 ms.
+    /* A first shot after reload or during the aim-in can be delayed
+       (135 ms after the last down sample was recorded).
        Keep the original 100 ms limit on overlapping recoveries. */
-    if(s->tapTime && e->t-s->tapTime>s->freq*3/20)s->tapTime=0;
+    if(s->tapTime && e->t-s->tapTime>s->freq*3/10)s->tapTime=0;
     int refire=0,handoff=0;
     {
         int candidate=-1,length=0;

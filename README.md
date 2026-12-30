@@ -61,7 +61,7 @@ from QBMouseFix. Existing INI files work without a `[Recoil]` section.
 
 With raw input active, hold the right mouse button to aim and click the left
 button to fire. If you lower the sights immediately, the plugin can still
-match a recent aimed click to a delayed kick for up to 50 ms after the last
+match a recent aimed click to a delayed kick for up to 150 ms after the last
 aimed sample. A confirmed recovery can finish with aim released while the
 camera and weapon timers stay valid.
 

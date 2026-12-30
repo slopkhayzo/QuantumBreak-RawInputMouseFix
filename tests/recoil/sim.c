@@ -90,7 +90,7 @@ static void Sleep(int n){
         if(lowering)base=.16*RAD;
     }
     if(scenario==5)heldRMB=ms<1176;     /* Release before the kick. */
-    if(scenario==6)heldRMB=ms<1136;     /* Expired press. */
+    if(scenario==6)heldRMB=ms<1040;     /* Expired press. */
     if(scenario==7){
         heldRMB=ms<1216;
         if(ms==1200)clockMs+=14;        /* 22 ms gap on the kick only. */
@@ -101,7 +101,7 @@ static void Sleep(int n){
     float smooth=age>=0?fmax(0,TICKS-age*.03)/30.:0;
     mockLeft=age>=-40 && age<100;
     if(scenario==5 && ms<2000)mockLeft=ms>=1136 && ms<1192;
-    if(scenario==6 && ms<2000)mockLeft=ms>=1104 && ms<1176;
+    if(scenario==6 && ms<2000)mockLeft=ms>=1008 && ms<1080;
 #ifdef SIM_BURST
     /* Last observed down 80 ms before each kick, including the refire. */
     if(opened==2 || playMode)
