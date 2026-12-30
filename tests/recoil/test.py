@@ -63,6 +63,9 @@ def simulate(source,ticks,frames,burst=False):
                     alt.write_text('\n'.join(row.rsplit(',',1)[0]+',0' if row.startswith('W,') else row for row in s.splitlines()))
                     assert analyze.run(alt)==[]
                 print('Mouse presses without paired timer evidence excluded')
+        if not burst:
+            for case in (4,5,6,7):
+                subprocess.run(['./sim',str(case)],cwd=d,check=True)
         if ticks==14 and not burst:
             for case in (1,2,3):
                 subprocess.run(['./sim',str(case)],cwd=d,check=True)

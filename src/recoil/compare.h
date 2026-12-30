@@ -2,9 +2,9 @@
 /* Per-shot model. A new shot never reuses a previous firing direction. */
 typedef struct {
     int opt,haveBase,pan,panCount,active,gun,step,samples,repeats,ready;
-    int viewSteps,modified,steps,recentMouse,consumed,settling;
-    Tick freq,start,tapTime;
-    double baseX,baseZ,px,py,zoom,previousAim,orbitScale;
+    int viewSteps,modified,steps,recentMouse,consumed,settling,lateStart;
+    Tick freq,start,tapTime,pendingUntil;
+    double baseX,baseZ,px,py,zoom,previousAim,orbitScale,firstDrop;
 } Trial;
 static double degPitch(const Affine*p){
     return atan2(p->a[2][1],hypot(p->a[2][0],p->a[2][2]))*57.29577951308232;
@@ -15,17 +15,23 @@ static double pitchC(const Pose*p){
 static double dist3(Vec a,Vec b){
     return sqrt(norm2((Vec){a.x-b.x,a.y-b.y,a.z-b.z}));
 }
+/* The mouse press and the timer reset can land on different frames.
+   Outside aim, sample only for a pending aimed press or a confirmed shot.
+   Unknown input (e.g. focus loss) always cancels. */
+static int canTrack(const Trial*s,const World*e){
+    return e->right==1 || (e->right==0 && (s->active || (s->pendingUntil && e->t<=s->pendingUntil)));
+}
 static int matched(const World*e){
     const Affine*p=&e->view.pose;
     /* Allow small per-render rotations above the simulation pose. Still
        require aligned position and consistent inverse/projection matrices. */
-    return e->camMask==1 && e->view.consistent && e->right==1 && e->mouseOK && e->fix && e->reader &&
+    return e->camMask==1 && e->view.consistent && e->mouseOK && e->fix && e->reader &&
         refGap(p->a[2],e->c[0].forward)<.018 && refGap(p->a[1],e->c[0].up)<.018 &&
         refGap(p->a[3],e->c[0].position)<.008;
 }
 static int abortShot(Trial*s,World*e,int reason){
     s->active=0;s->ready=0;s->recentMouse=0;e->state=-reason;
-    s->tapTime=0;s->consumed=1;
+    s->tapTime=s->pendingUntil=0;s->consumed=1;
     e->calibrated=0;
     return 0;
 }
@@ -94,14 +100,20 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
     if(e->view.valid){
         e->sentPitch=degPitch(&e->view.pose);e->sentY=e->view.pose.a[3][1];
     }
-    if(!matched(e))return abortShot(s,e,2);
+    if(!canTrack(s,e) || !matched(e))return abortShot(s,e,2);
     const Affine*p=&e->view.pose;
     const Pose*c=e->c;
     if(!s->haveBase){
         s->baseX=p->a[2][0];s->baseZ=p->a[2][2];s->haveBase=1;
     }
     if(!prev || prev->thread!=e->thread || e->priorP!=prev->priorP+1 ||
-       e->t<=prev->t || (double)(e->t-prev->t)/s->freq>.021 || !matched(prev))
+       e->t<=prev->t || !canTrack(s,prev) || !matched(prev))
+        return abortShot(s,e,3);
+    const double interval=(double)(e->t-prev->t)/s->freq;
+    /* Permit a small hitch only on the first kick from a recent aimed
+       press. A frame without a matching reset still fails below. */
+    const int late=interval>.021;
+    if(late && (interval>.025 || s->active || !s->pendingUntil || e->t>s->pendingUntil))
         return abortShot(s,e,3);
     const Pose*last=prev->c;
     /* The mouse-fix statistics can reset once a second. */
@@ -112,12 +124,14 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
     e->pan=s->pan; /* informational after the 0.7.1 pan confirmation */
     if(dx || dy)s->recentMouse=3;
     else if(s->recentMouse)s->recentMouse--;
-    /* While the aim view eases in, the camera turns and slides by itself.
-       Treat it like recent mouse input and allow for the frame time. */
-    if(fabs(e->view.py/prev->view.py-1.)>.0005)s->settling=3;
+    /* The camera turns and slides by itself during zoom. When lowering
+       the sights, the zoom field can lead the projection by one frame.
+       Use the same bounded settling limits in both directions. */
+    if(fabs(e->view.py/prev->view.py-1.)>.0005 ||
+       (!e->right && fabs(e->view.zoom-prev->view.zoom)>.0005))s->settling=3;
     else if(s->settling)s->settling--;
     const int moving=s->recentMouse || s->settling;
-    const double moveLimit=s->settling?.28+40.*(double)(e->t-prev->t)/s->freq:moving?.28:.135;
+    const double moveLimit=s->settling?.28+40.*interval:moving?.28:.135;
     /* Counts depend on DPI. Use measured angular travel as the main
        guard and keep a coarse limit for counter discontinuities. */
     if(dx>1024 || dy>1024)return abortShot(s,e,9);
@@ -136,11 +150,21 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
     if(s->active && (fabs(e->view.px/s->px-1.)>.25 || fabs(e->view.py/s->py-1.)>.25))
         return abortShot(s,e,6);
     if(s->active){s->px=e->view.px;s->py=e->view.py;s->zoom=e->view.zoom;}
-    /* A short press may have ended by the time both clocks reset.
-       Remember only the last down sample of an unused press seen while
-       aiming continuously. Never hold up a frame or queue any input. */
-    if(e->left && !prev->left)s->consumed=0;
-    if(e->left && !s->consumed)s->tapTime=e->t;
+    /* Only a fresh fire edge observed while aiming can arm a late kick.
+       Limit it to 150 ms from the press and 50 ms from the last aimed
+       sample. An unaimed click cancels the pending shot. */
+    if(!e->right){
+        if(e->left && !prev->left && !s->active)return abortShot(s,e,11);
+        if(!s->active && prev->right && s->pendingUntil>prev->t+s->freq/20)
+            s->pendingUntil=prev->t+s->freq/20;
+    }else{
+        if(!prev->right){s->tapTime=s->pendingUntil=0;s->consumed=1;}
+        if(e->left && !prev->left){
+            s->consumed=0;
+            if(!s->active)s->pendingUntil=e->t+s->freq*3/20;
+        }
+        if(e->left && !s->consumed)s->tapTime=e->t;
+    }
     /* A first shot after reload can be delayed beyond 100 ms.
        Keep the original 100 ms limit on overlapping recoveries. */
     if(s->tapTime && e->t-s->tapTime>s->freq*3/20)s->tapTime=0;
@@ -156,10 +180,16 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
             }
         }
         if(candidate<0 && !s->active){
-            if(s->ready<12)s->ready++;
+            if(late)return abortShot(s,e,3);
+            if(e->right && s->ready<12)s->ready++;
             return 0;
         }
         if(candidate>=0){
+            /* Only a pending initial shot can cross release. Keep the
+               stricter aimed samples for overlapping recoveries. */
+            if(e->right && !prev->right)return abortShot(s,e,2);
+            if(!e->right && (s->active || prev->w[candidate].b>.0001))
+                return abortShot(s,e,2);
             e->startSteps=length;e->startGun=candidate;
             Tick down=e->left?e->t:prev->left?prev->t:s->tapTime;
             e->downAgeMs=down?1000.*(e->t-down)/s->freq:-1.;
@@ -198,8 +228,9 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
             if(dist3(c->position,last->position)>.42*fmax(1.,scale))
                 return abortShot(s,e,12);
             s->orbitScale=scale;
-            s->tapTime=0;s->consumed=1;
+            s->tapTime=s->pendingUntil=0;s->consumed=1;
             s->gun=candidate;s->steps=length;s->px=e->view.px;s->py=e->view.py;s->zoom=e->view.zoom;
+            s->lateStart=late;s->firstDrop=1.;
             s->start=e->t;s->step=-1;s->active=1;s->previousAim=estimated;
             s->samples=s->repeats=s->ready=s->viewSteps=s->modified=0;
         }
@@ -209,6 +240,11 @@ static int compareView(Trial*s,const World*prev,World*e,int nw,View*local){
     Timer tm=e->w[s->gun];double raw=length-30.*tm.a;
     int k=(int)floor(raw+.5);
     double u=(e->t-s->start)*30./s->freq;
+    /* A hitch at the kick can leave less than a full tick before the
+       first timer drop. Ease in half the observed lead over the next
+       tick (at most a quarter tick). Keep all timer checks below. */
+    if(s->lateStart && s->step==0 && k==1 && u>=.5 && u<1.)s->firstDrop=u;
+    if(s->firstDrop<1.)u+=.5*(1.-s->firstDrop)*fmin(1.,u-s->firstDrop);
     e->stage=k;e->phase=u;
     /* Validate both clocks on every sample, including the 0.1 s still
        remaining on the shotgun's secondary timer when the view settles. */

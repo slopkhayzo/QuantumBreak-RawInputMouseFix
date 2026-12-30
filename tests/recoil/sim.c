@@ -82,10 +82,26 @@ static void Sleep(int n){
         else if(ms<2600)base=atan(GAIN*(TICKS-6)/30.);
     }
 #endif
+    /* In the release tests, the first kick is at 1200 ms. The second
+       has the same timers but no aim and must never be smoothed. */
+    int lowering=scenario==4 && ms>=1408;
+    if(scenario==4){
+        heldRMB=ms<1304;                 /* Release during recovery. */
+        if(lowering)base=.16*RAD;
+    }
+    if(scenario==5)heldRMB=ms<1176;     /* Release before the kick. */
+    if(scenario==6)heldRMB=ms<1136;     /* Expired press. */
+    if(scenario==7){
+        heldRMB=ms<1216;
+        if(ms==1200)clockMs+=14;        /* 22 ms gap on the kick only. */
+        if(ms>=1200)age+=16;            /* First drop arrives early. */
+    }
     float remainingSecond=age>=0?fmax(0,14-floor(age*.03))/30.:0;
     float remain=age>=0?fmax(0,TICKS-floor(age*.03))/30.:0;
     float smooth=age>=0?fmax(0,TICKS-age*.03)/30.:0;
     mockLeft=age>=-40 && age<100;
+    if(scenario==5 && ms<2000)mockLeft=ms>=1136 && ms<1192;
+    if(scenario==6 && ms<2000)mockLeft=ms>=1104 && ms<1176;
 #ifdef SIM_BURST
     /* Last observed down 80 ms before each kick, including the refire. */
     if(opened==2 || playMode)
@@ -96,9 +112,14 @@ static void Sleep(int n){
     memcpy(cam+0x2c,&c,sizeof c);num(weapon+0x24,remain);num(weapon+0x34,remainingSecond);
     Pose v=makePose(atan2(sin(base)+GAIN*(!playMode && (opened==3 || opened==4)?smooth:remain),cos(base)),yaw);
     if(!playMode && opened==1)v=makePose(0,.6f);
-    synthetic=buildPose(v);View before=synthetic;
+    synthetic=buildPose(v);
+    /* The camera starts moving one frame before the projection changes.
+       With no mouse input, only the zoom field signals this transition. */
+    if(lowering)synthetic.zoom=.7f;
+    View before=synthetic;
     mockInput.latches=(U)i%125;
     mockInput.rawX=playMode?(U)i*3:(moving?(U)i%125:0);
+    if(scenario==4)mockInput.rawX=0;
     ((Draw)word(game+WORLD_RVA))(heap,&synthetic,&ax,&bx,&argument);
     assert(!memcmp(&before,&synthetic,sizeof before));
     ((Flip)word(game+PRESENT_RVA))(heap,game,&ax,&bx);
@@ -148,6 +169,14 @@ int main(int argc,char**argv){
     if(scenario==3){
         assert(!loads&&!substitutes&&!opened&&!errors);
         printf("Unsupported module stayed inactive.\n");return 0;
+    }
+    if(scenario>=4 && scenario<=7){
+        int expected=scenario==6?0:1;
+        assert(loads==1 && !opened && !errors && !trial.active);
+        assert(playShots==(uint64_t)expected);
+        assert(substitutes==expected*(EXPECTED_COPIES-(scenario==7?2:0)));
+        printf("Aim release scenario %d passed.\n",scenario);
+        return 0;
     }
     assert(opened==5&&starts==5&&tones==2&&quietTones==0&&ends==6&&!errors);
     assert(draws>39000 && loads==4);
